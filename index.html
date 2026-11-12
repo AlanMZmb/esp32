@@ -1,0 +1,590 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo ESP32</title>
+
+    <!-- Estilos -->
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #142b4a;
+            color: white;
+            padding: 22px 7%;
+        }
+
+        header h1 {
+            font-size: 25px;
+        }
+
+        header p {
+            margin-top: 7px;
+            color: #cbd5e1;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 35px auto;
+            padding: 0 20px;
+        }
+
+        .login, .panel, .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        .login {
+            max-width: 420px;
+            margin: 60px auto;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0 15px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            font-size: 15px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .logout {
+            background: #dc2626;
+        }
+
+        .logout:hover {
+            background: #b91c1c;
+        }
+
+        .mensaje {
+            margin-top: 12px;
+            color: #dc2626;
+            font-size: 14px;
+        }
+
+        .barra {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .estado-conexion {
+            color: #15803d;
+            font-size: 14px;
+        }
+
+        .tarjetas {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .card h3 {
+            color: #64748b;
+            font-size: 15px;
+            margin-bottom: 15px;
+        }
+
+        .valor {
+            font-size: 32px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .subtitulo {
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+
+        .grafica {
+            margin-bottom: 25px;
+        }
+
+        .tabla-contenedor {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 500px;
+        }
+
+        th, td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        th {
+            background: #f8fafc;
+            color: #475569;
+        }
+
+        .badge {
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            background: #dbeafe;
+            color: #1d4ed8;
+        }
+
+        .oculto {
+            display: none;
+        }
+
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #64748b;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Monitoreo de distancia ESP32</h1>
+    <p>Sistema de consulta de mediciones mediante Firebase</p>
+</header>
+
+<main>
+
+    <!-- INICIO DE SESION -->
+    <section id="login" class="login">
+
+        <h2>Iniciar sesión</h2>
+
+        <label>Correo electrónico</label>
+        <input type="email" id="correo" placeholder="usuario@correo.com">
+
+        <label>Contraseña</label>
+        <input type="password" id="contrasena" placeholder="Contraseña">
+
+        <button id="btnLogin">Ingresar</button>
+
+        <p id="mensaje" class="mensaje"></p>
+
+    </section>
+
+    <!-- PANEL PRINCIPAL -->
+    <section id="panel" class="oculto">
+
+        <div class="barra">
+            <div>
+                <h2>Panel de monitoreo</h2>
+                <p class="estado-conexion" id="conexion">
+                    Conectando con Firebase...
+                </p>
+            </div>
+
+            <button class="logout" id="btnLogout">
+                Cerrar sesión
+            </button>
+        </div>
+
+        <!-- TARJETAS -->
+        <div class="tarjetas">
+
+            <div class="card">
+                <h3>Distancia actual</h3>
+                <p class="valor" id="distancia">-- cm</p>
+                <p class="subtitulo">Última medición recibida</p>
+            </div>
+
+            <div class="card">
+                <h3>Estado del sensor</h3>
+                <p class="valor" id="estado">--</p>
+                <p class="subtitulo">Clasificación de distancia</p>
+            </div>
+
+            <div class="card">
+                <h3>Mediciones almacenadas</h3>
+                <p class="valor" id="total">0</p>
+                <p class="subtitulo">Registros en Firebase</p>
+            </div>
+
+        </div>
+
+        <!-- GRAFICA -->
+        <div class="panel grafica">
+            <h2>Historial de distancias</h2>
+            <canvas id="graficaDistancias"></canvas>
+        </div>
+
+        <!-- TABLA -->
+        <div class="panel">
+            <h2>Últimas mediciones</h2>
+
+            <div class="tabla-contenedor">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Registro</th>
+                            <th>Distancia</th>
+                            <th>Estado</th>
+                            <th>Dispositivo</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tablaDatos">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    Proyecto académico de monitoreo IoT con ESP32 y Firebase
+</footer>
+
+<!-- LIBRERIA PARA GRAFICAS -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- FIREBASE -->
+<script type="module">
+
+    import { initializeApp }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+    import {
+        getAuth,
+        signInWithEmailAndPassword,
+        onAuthStateChanged,
+        signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    import {
+        getDatabase,
+        ref,
+        onValue
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+
+    // =====================================
+    // CONFIGURACION DE FIREBASE
+    // =====================================
+
+    const firebaseConfig = {
+
+        apiKey: "AIzaSyALf6FQ0Tf7C_btiPoE0YNCV65Yu9dSGEU",
+
+        authDomain: "esp32-9a22b.firebaseapp.com",
+
+        databaseURL: "https://esp32-9a22b-default-rtdb.firebaseio.com",
+
+        projectId: "esp32-9a22b",
+
+        appId: "1:614432837056:web:0a7dd07f4565985cfc0c25"
+
+    };
+
+
+    // =====================================
+    // INICIALIZAR FIREBASE
+    // =====================================
+
+    const app = initializeApp(firebaseConfig);
+
+    const auth = getAuth(app);
+
+    const database = getDatabase(app);
+
+
+    // =====================================
+    // ELEMENTOS HTML
+    // =====================================
+
+    const login = document.getElementById("login");
+    const panel = document.getElementById("panel");
+
+    const mensaje = document.getElementById("mensaje");
+
+    const distanciaHTML = document.getElementById("distancia");
+    const estadoHTML = document.getElementById("estado");
+    const totalHTML = document.getElementById("total");
+
+    const tabla = document.getElementById("tablaDatos");
+    const conexion = document.getElementById("conexion");
+
+
+    // =====================================
+    // CONFIGURACION DE LA GRAFICA
+    // =====================================
+
+    const grafica = new Chart(
+        document.getElementById("graficaDistancias"),
+        {
+            type: "line",
+
+            data: {
+                labels: [],
+
+                datasets: [{
+                    label: "Distancia (cm)",
+                    data: [],
+                    borderColor: "#2563eb",
+                    backgroundColor: "rgba(37, 99, 235, 0.12)",
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+
+            options: {
+                responsive: true,
+
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: "Distancia en centímetros"
+                        }
+                    },
+
+                    x: {
+                        title: {
+                            display: true,
+                            text: "Número de medición"
+                        }
+                    }
+                }
+            }
+        }
+    );
+
+
+    // =====================================
+    // INICIAR SESION
+    // =====================================
+
+    document.getElementById("btnLogin")
+    .addEventListener("click", async () => {
+
+        const correo = document.getElementById("correo").value;
+        const contrasena = document.getElementById("contrasena").value;
+
+        mensaje.textContent = "";
+
+        try {
+
+            await signInWithEmailAndPassword(
+                auth,
+                correo,
+                contrasena
+            );
+
+        } catch (error) {
+
+            mensaje.textContent = "Error: " + error.message;
+
+        }
+
+    });
+
+
+    // =====================================
+    // DETECTAR SESION
+    // =====================================
+
+    onAuthStateChanged(auth, (usuario) => {
+
+        if (usuario) {
+
+            login.classList.add("oculto");
+            panel.classList.remove("oculto");
+
+            cargarDatos();
+
+        } else {
+
+            panel.classList.add("oculto");
+            login.classList.remove("oculto");
+
+        }
+
+    });
+
+
+    // =====================================
+    // CERRAR SESION
+    // =====================================
+
+    document.getElementById("btnLogout")
+    .addEventListener("click", async () => {
+
+        await signOut(auth);
+
+    });
+
+
+    // =====================================
+    // LEER DATOS DE FIREBASE
+    // =====================================
+
+    let datosCargados = false;
+
+    function cargarDatos() {
+
+        if (datosCargados) return;
+
+        datosCargados = true;
+
+        const referencia = ref(database, "mediciones");
+
+        onValue(
+            referencia,
+
+            (snapshot) => {
+
+                const datos = snapshot.val();
+
+                conexion.textContent = "Conectado a Firebase";
+
+                if (!datos) {
+
+                    distanciaHTML.textContent = "-- cm";
+                    estadoHTML.textContent = "--";
+                    totalHTML.textContent = "0";
+                    tabla.innerHTML = "";
+
+                    grafica.data.labels = [];
+                    grafica.data.datasets[0].data = [];
+                    grafica.update();
+
+                    return;
+                }
+
+                // Convertir registros en arreglo
+                const registros = Object.entries(datos);
+
+                // Ordenar del más reciente al más antiguo
+                registros.sort((a, b) =>
+                    b[0].localeCompare(a[0])
+                );
+
+                // Mostrar el registro más reciente
+                const ultimo = registros[0][1];
+
+                distanciaHTML.textContent =
+                    ultimo.distancia + " cm";
+
+                estadoHTML.textContent =
+                    ultimo.estado || "Sin estado";
+
+                totalHTML.textContent =
+                    registros.length;
+
+                // Mostrar tabla
+                tabla.innerHTML = "";
+
+                registros.slice(0, 20).forEach(([id, dato]) => {
+
+                    const fila = document.createElement("tr");
+
+                    const valores = [
+                        id,
+                        dato.distancia + " cm",
+                        dato.estado || "--",
+                        dato.dispositivo || "--"
+                    ];
+
+                    valores.forEach((valor, indice) => {
+
+                        const celda = document.createElement("td");
+
+                        celda.textContent = valor;
+
+                        if (indice === 2) {
+
+                            const etiqueta = document.createElement("span");
+
+                            etiqueta.className = "badge";
+                            etiqueta.textContent = valor;
+
+                            celda.textContent = "";
+                            celda.appendChild(etiqueta);
+
+                        }
+
+                        fila.appendChild(celda);
+
+                    });
+
+                    tabla.appendChild(fila);
+
+                });
+
+                // Preparar grafica con las últimas 20 mediciones
+                const ultimos = registros
+                    .slice(0, 20)
+                    .reverse();
+
+                grafica.data.labels =
+                    ultimos.map((dato, i) => i + 1);
+
+                grafica.data.datasets[0].data =
+                    ultimos.map(dato => dato[1].distancia);
+
+                grafica.update();
+
+            },
+
+            (error) => {
+
+                conexion.textContent =
+                    "Error al consultar Firebase: " + error.message;
+
+            }
+
+        );
+
+    }
+
+</script>
+
+</body>
+</html>
