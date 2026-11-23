@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Monitoreo ESP32</title>
+    <title>Monitoreo ESP32 con Predicción</title>
 
     <!-- Estilos -->
     <style>
@@ -128,6 +127,10 @@
             color: #2563eb;
         }
 
+        .valor-prediccion {
+            color: #d97706; /* Color ámbar para la predicción */
+        }
+
         .subtitulo {
             color: #64748b;
             font-size: 13px;
@@ -167,6 +170,11 @@
             color: #1d4ed8;
         }
 
+        .badge-prediccion {
+            background: #fef3c7;
+            color: #b45309;
+        }
+
         .oculto {
             display: none;
         }
@@ -184,7 +192,7 @@
 
 <header>
     <h1>Monitoreo de distancia ESP32</h1>
-    <p>Sistema de consulta de mediciones mediante Firebase</p>
+    <p>Sistema de consulta y predicción de mediciones mediante Firebase</p>
 </header>
 
 <main>
@@ -231,6 +239,13 @@
                 <p class="subtitulo">Última medición recibida</p>
             </div>
 
+            <!-- TARJETA NUEVA: PREDICCIÓN -->
+            <div class="card">
+                <h3>Próxima estimada (+1)</h3>
+                <p class="valor valor-prediccion" id="prediccionFutura">-- cm</p>
+                <p class="subtitulo" id="tendenciaTexto">Calculando tendencia...</p>
+            </div>
+
             <div class="card">
                 <h3>Estado del sensor</h3>
                 <p class="valor" id="estado">--</p>
@@ -247,7 +262,7 @@
 
         <!-- GRAFICA -->
         <div class="panel grafica">
-            <h2>Historial de distancias</h2>
+            <h2>Historial y Proyección Predictiva</h2>
             <canvas id="graficaDistancias"></canvas>
         </div>
 
@@ -308,17 +323,11 @@
     // =====================================
 
     const firebaseConfig = {
-
         apiKey: "AIzaSyALf6FQ0Tf7C_btiPoE0YNCV65Yu9dSGEU",
-
         authDomain: "esp32-9a22b.firebaseapp.com",
-
         databaseURL: "https://esp32-9a22b-default-rtdb.firebaseio.com",
-
         projectId: "esp32-9a22b",
-
         appId: "1:614432837056:web:0a7dd07f4565985cfc0c25"
-
     };
 
 
@@ -327,9 +336,7 @@
     // =====================================
 
     const app = initializeApp(firebaseConfig);
-
     const auth = getAuth(app);
-
     const database = getDatabase(app);
 
 
@@ -339,43 +346,53 @@
 
     const login = document.getElementById("login");
     const panel = document.getElementById("panel");
-
     const mensaje = document.getElementById("mensaje");
 
     const distanciaHTML = document.getElementById("distancia");
     const estadoHTML = document.getElementById("estado");
     const totalHTML = document.getElementById("total");
+    const prediccionFuturaHTML = document.getElementById("prediccionFutura");
+    const tendenciaTextoHTML = document.getElementById("tendenciaTexto");
 
     const tabla = document.getElementById("tablaDatos");
     const conexion = document.getElementById("conexion");
 
 
     // =====================================
-    // CONFIGURACION DE LA GRAFICA
+    // CONFIGURACION DE LA GRAFICA (CON PREDICCIÓN)
     // =====================================
 
     const grafica = new Chart(
         document.getElementById("graficaDistancias"),
         {
             type: "line",
-
             data: {
                 labels: [],
-
-                datasets: [{
-                    label: "Distancia (cm)",
-                    data: [],
-                    borderColor: "#2563eb",
-                    backgroundColor: "rgba(37, 99, 235, 0.12)",
-                    borderWidth: 2,
-                    fill: true,
-                    tension: 0.3
-                }]
+                datasets: [
+                    {
+                        label: "Distancia Real (cm)",
+                        data: [],
+                        borderColor: "#2563eb",
+                        backgroundColor: "rgba(37, 99, 235, 0.12)",
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.3
+                    },
+                    {
+                        label: "Predicción estimada (cm)",
+                        data: [],
+                        borderColor: "#d97706",
+                        borderDash: [6, 6], // Línea punteada
+                        backgroundColor: "transparent",
+                        borderWidth: 2.5,
+                        pointRadius: 4,
+                        pointBackgroundColor: "#d97706",
+                        tension: 0.2
+                    }
+                ]
             },
-
             options: {
                 responsive: true,
-
                 scales: {
                     y: {
                         beginAtZero: true,
@@ -384,11 +401,10 @@
                             text: "Distancia en centímetros"
                         }
                     },
-
                     x: {
                         title: {
                             display: true,
-                            text: "Número de medición"
+                            text: "Secuencia de mediciones"
                         }
                     }
                 }
@@ -398,31 +414,55 @@
 
 
     // =====================================
+    // ALGORITMO DE PREDICCIÓN EN TIEMPO REAL
+    // =====================================
+
+    function calcularPrediccion(valores, pasosFuturos = 3) {
+        // Usamos hasta las últimas 8 muestras para proyectar la tendencia inmediata
+        const nMuestras = Math.min(valores.length, 8);
+        if (nMuestras < 2) return { predicciones: [], pendiente: 0 };
+
+        const subconjunto = valores.slice(-nMuestras);
+        const n = subconjunto.length;
+
+        // Regresión lineal simple por mínimos cuadrados
+        let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+        for (let i = 0; i < n; i++) {
+            sumX += i;
+            sumY += subconjunto[i];
+            sumXY += i * subconjunto[i];
+            sumX2 += i * i;
+        }
+
+        const pendiente = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+        const intercepto = (sumY - pendiente * sumX) / n;
+
+        const predicciones = [];
+        for (let step = 1; step <= pasosFuturos; step++) {
+            const estimacion = (n - 1 + step) * pendiente + intercepto;
+            // No permitir distancias negativas en el sensor
+            predicciones.push(Math.max(0, Math.round(estimacion * 10) / 10));
+        }
+
+        return { predicciones, pendiente };
+    }
+
+
+    // =====================================
     // INICIAR SESION
     // =====================================
 
     document.getElementById("btnLogin")
     .addEventListener("click", async () => {
-
         const correo = document.getElementById("correo").value;
         const contrasena = document.getElementById("contrasena").value;
-
         mensaje.textContent = "";
 
         try {
-
-            await signInWithEmailAndPassword(
-                auth,
-                correo,
-                contrasena
-            );
-
+            await signInWithEmailAndPassword(auth, correo, contrasena);
         } catch (error) {
-
             mensaje.textContent = "Error: " + error.message;
-
         }
-
     });
 
 
@@ -431,21 +471,14 @@
     // =====================================
 
     onAuthStateChanged(auth, (usuario) => {
-
         if (usuario) {
-
             login.classList.add("oculto");
             panel.classList.remove("oculto");
-
             cargarDatos();
-
         } else {
-
             panel.classList.add("oculto");
             login.classList.remove("oculto");
-
         }
-
     });
 
 
@@ -455,9 +488,7 @@
 
     document.getElementById("btnLogout")
     .addEventListener("click", async () => {
-
         await signOut(auth);
-
     });
 
 
@@ -468,120 +499,117 @@
     let datosCargados = false;
 
     function cargarDatos() {
-
         if (datosCargados) return;
-
         datosCargados = true;
 
         const referencia = ref(database, "mediciones");
 
-        onValue(
-            referencia,
+        onValue(referencia, (snapshot) => {
+            const datos = snapshot.val();
+            conexion.textContent = "Conectado a Firebase";
 
-            (snapshot) => {
-
-                const datos = snapshot.val();
-
-                conexion.textContent = "Conectado a Firebase";
-
-                if (!datos) {
-
-                    distanciaHTML.textContent = "-- cm";
-                    estadoHTML.textContent = "--";
-                    totalHTML.textContent = "0";
-                    tabla.innerHTML = "";
-
-                    grafica.data.labels = [];
-                    grafica.data.datasets[0].data = [];
-                    grafica.update();
-
-                    return;
-                }
-
-                // Convertir registros en arreglo
-                const registros = Object.entries(datos);
-
-                // Ordenar del más reciente al más antiguo
-                registros.sort((a, b) =>
-                    b[0].localeCompare(a[0])
-                );
-
-                // Mostrar el registro más reciente
-                const ultimo = registros[0][1];
-
-                distanciaHTML.textContent =
-                    ultimo.distancia + " cm";
-
-                estadoHTML.textContent =
-                    ultimo.estado || "Sin estado";
-
-                totalHTML.textContent =
-                    registros.length;
-
-                // Mostrar tabla
+            if (!datos) {
+                distanciaHTML.textContent = "-- cm";
+                prediccionFuturaHTML.textContent = "-- cm";
+                estadoHTML.textContent = "--";
+                totalHTML.textContent = "0";
                 tabla.innerHTML = "";
 
-                registros.slice(0, 20).forEach(([id, dato]) => {
-
-                    const fila = document.createElement("tr");
-
-                    const valores = [
-                        id,
-                        dato.distancia + " cm",
-                        dato.estado || "--",
-                        dato.dispositivo || "--"
-                    ];
-
-                    valores.forEach((valor, indice) => {
-
-                        const celda = document.createElement("td");
-
-                        celda.textContent = valor;
-
-                        if (indice === 2) {
-
-                            const etiqueta = document.createElement("span");
-
-                            etiqueta.className = "badge";
-                            etiqueta.textContent = valor;
-
-                            celda.textContent = "";
-                            celda.appendChild(etiqueta);
-
-                        }
-
-                        fila.appendChild(celda);
-
-                    });
-
-                    tabla.appendChild(fila);
-
-                });
-
-                // Preparar grafica con las últimas 20 mediciones
-                const ultimos = registros
-                    .slice(0, 20)
-                    .reverse();
-
-                grafica.data.labels =
-                    ultimos.map((dato, i) => i + 1);
-
-                grafica.data.datasets[0].data =
-                    ultimos.map(dato => dato[1].distancia);
-
+                grafica.data.labels = [];
+                grafica.data.datasets[0].data = [];
+                grafica.data.datasets[1].data = [];
                 grafica.update();
-
-            },
-
-            (error) => {
-
-                conexion.textContent =
-                    "Error al consultar Firebase: " + error.message;
-
+                return;
             }
 
-        );
+            // Convertir registros en arreglo y ordenar
+            const registros = Object.entries(datos);
+            registros.sort((a, b) => b[0].localeCompare(a[0]));
 
+            // Mostrar el registro más reciente
+            const ultimo = registros[0][1];
+            distanciaHTML.textContent = ultimo.distancia + " cm";
+            estadoHTML.textContent = ultimo.estado || "Sin estado";
+            totalHTML.textContent = registros.length;
+
+            // Mostrar tabla con las últimas 20 mediciones
+            tabla.innerHTML = "";
+            registros.slice(0, 20).forEach(([id, dato]) => {
+                const fila = document.createElement("tr");
+                const valores = [
+                    id,
+                    dato.distancia + " cm",
+                    dato.estado || "--",
+                    dato.dispositivo || "--"
+                ];
+
+                valores.forEach((valor, indice) => {
+                    const celda = document.createElement("td");
+                    celda.textContent = valor;
+
+                    if (indice === 2) {
+                        const etiqueta = document.createElement("span");
+                        etiqueta.className = "badge";
+                        etiqueta.textContent = valor;
+                        celda.textContent = "";
+                        celda.appendChild(etiqueta);
+                    }
+
+                    fila.appendChild(celda);
+                });
+
+                tabla.appendChild(fila);
+            });
+
+            // Preparar historial para la gráfica (últimas 20)
+            const ultimos = registros.slice(0, 20).reverse();
+            const valoresHistoricos = ultimos.map(dato => Number(dato[1].distancia));
+            const cantidadPuntos = valoresHistoricos.length;
+
+            // Etiquetas históricas: 1, 2, ..., N
+            const labels = valoresHistoricos.map((_, i) => `#${i + 1}`);
+
+            // =====================================
+            // GENERAR PREDICCIÓN
+            // =====================================
+            const pasosFuturos = 3;
+            const { predicciones, pendiente } = calcularPrediccion(valoresHistoricos, pasosFuturos);
+
+            // Actualizar tarjeta con el próximo valor estimado
+            if (predicciones.length > 0) {
+                prediccionFuturaHTML.textContent = predicciones[0] + " cm";
+
+                if (Math.abs(pendiente) < 0.2) {
+                    tendenciaTextoHTML.textContent = "Tendencia: Estable (Sin movimiento)";
+                } else if (pendiente < 0) {
+                    tendenciaTextoHTML.textContent = "Tendencia: Objeto acercándose ⬇";
+                } else {
+                    tendenciaTextoHTML.textContent = "Tendencia: Objeto alejándose ⬆";
+                }
+            }
+
+            // Unir la línea predictiva en la gráfica:
+            // Llena con `null` la parte histórica para que la línea predictiva inicie en el último valor real
+            const datosPrediccion = new Array(cantidadPuntos).fill(null);
+            if (cantidadPuntos > 0) {
+                datosPrediccion[cantidadPuntos - 1] = valoresHistoricos[cantidadPuntos - 1]; // Punto de anclaje
+            }
+
+            // Agregar las predicciones futuras al dataset y nuevas etiquetas
+            predicciones.forEach((val, i) => {
+                labels.push(`Est. +${i + 1}`);
+                datosPrediccion.push(val);
+            });
+
+            // Actualizar datos de la gráfica
+            grafica.data.labels = labels;
+            grafica.data.datasets[0].data = valoresHistoricos;
+            grafica.data.datasets[1].data = datosPrediccion;
+            grafica.update();
+
+        }, (error) => {
+            conexion.textContent = "Error al consultar Firebase: " + error.message;
+        });
     }
 
 </script>
