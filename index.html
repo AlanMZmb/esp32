@@ -417,7 +417,7 @@
     // ALGORITMO DE PREDICCIÓN EN TIEMPO REAL
     // =====================================
 
-    function calcularPrediccion(valores, pasosFuturos = 3) {
+    function calcularPrediccion(valores, pasosFuturos = 5) {
         // Usamos hasta las últimas 8 muestras para proyectar la tendencia inmediata
         const nMuestras = Math.min(valores.length, 8);
         if (nMuestras < 2) return { predicciones: [], pendiente: 0 };
@@ -572,7 +572,7 @@
             // =====================================
             // GENERAR PREDICCIÓN
             // =====================================
-            const pasosFuturos = 3;
+            const pasosFuturos = 5;
             const { predicciones, pendiente } = calcularPrediccion(valoresHistoricos, pasosFuturos);
 
             // Actualizar tarjeta con el próximo valor estimado
